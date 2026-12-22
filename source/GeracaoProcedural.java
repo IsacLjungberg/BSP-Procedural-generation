@@ -1,11 +1,8 @@
-import com.mygdx.scenes.Room;
-import com.mygdx.utils.Consts;
-
 import java.util.*;
 
 public class GeracaoProcedural {
 
-    private int[][] grade;
+    private int[][] grid;
 
     private final Random rand;
 
@@ -20,29 +17,27 @@ public class GeracaoProcedural {
     public GeracaoProcedural(int width, int height, int seed) {
         rand = new Random(seed);
         this.seed = seed;
-        grade = new int[width][height];
-        pixmap = new Pixmap(height, width, Pixmap.Format.RGBA8888);
+        grid = new int[width][height];
         rooms = new ArrayList<>();
-
     }
 
-    public TileMap[][] generate(){
+    public int[][] generate(){
         resetMap();
-        generate(0, 0, grade.length - 1, grade[0].length - 1, rand.nextBoolean());
+        generate(0, 0, grid.length - 1, grid[0].length - 1, rand.nextBoolean());
         generateGrafo();
         createEntrances();
         posProcess();
-        return finishMap();
+        return grid;
     }
 
     public void resetMap() {
-        for (int i = 0; i < grade.length; i++) {
-            for (int j = 0; j < grade[i].length; j++) {
-                if (i == 0 || i == grade.length - 1 || j == 0 || j == grade[i].length - 1) {
-                    grade[i][j] = 1;
+        for (int i = 0; i < grid.length; i++) {
+            for (int j = 0; j < grid[i].length; j++) {
+                if (i == 0 || i == grid.length - 1 || j == 0 || j == grid[i].length - 1) {
+                    grid[i][j] = 1;
                 }
                 else {
-                    grade[i][j] = 0;
+                    grid[i][j] = 0;
                 }
             }
         }
@@ -65,7 +60,7 @@ public class GeracaoProcedural {
             splitPosition = rand.nextInt(startX + minRoomSide/2, endX - minRoomSide/2);
 
             for (int i = startY; i < endY; i++) {
-                grade[splitPosition][i] = 1;
+                grid[splitPosition][i] = 1;
             }
 
             generate(startX, startY, splitPosition, endY, bool);
@@ -74,7 +69,7 @@ public class GeracaoProcedural {
             splitPosition = rand.nextInt(startY + minRoomSide/2, endY - minRoomSide/2);
 
             for (int i = startX; i < endX; i++) {
-                grade[i][splitPosition] = 1;
+                grid[i][splitPosition] = 1;
             }
 
             generate(startX, startY, endX, splitPosition, bool);
@@ -124,21 +119,23 @@ public class GeracaoProcedural {
 
     private void posProcess() {
         openCorridors();
+        fixUnconectedRooms();
+        fineTuning();
     }
 
     private void fineTuning(){
         boolean up, down, left, right;
 
-        for(int i = 0; i < grade.length; i++){
-            for(int j = 0; j < grade[i].length; j++){
+        for(int i = 0; i < grid.length; i++){
+            for(int j = 0; j < grid[i].length; j++){
 
-                left = (i > 0) && (grade[i-1][j] == 1 || grade[i-1][j] == 2);
-                right = (i < grade.length - 1) && (grade[i+1][j] == 1 || grade[i+1][j] == 2);
-                down = (j > 0) && (grade[i][j-1] == 1 || grade[i][j-1] == 2);
-                up = (j < grade[i].length - 1) && (grade[i][j+1] == 1 || grade[i][j+1] == 2);
+                left = (i > 0) && (grid[i-1][j] == 1 || grid[i-1][j] == 2);
+                right = (i < grid.length - 1) && (grid[i+1][j] == 1 || grid[i+1][j] == 2);
+                down = (j > 0) && (grid[i][j-1] == 1 || grid[i][j-1] == 2);
+                up = (j < grid[i].length - 1) && (grid[i][j+1] == 1 || grid[i][j+1] == 2);
 
-                if(!left && !right && !down && !up && grade[i][j] != 0){
-                    grade[i][j] = 0;
+                if(!left && !right && !down && !up && grid[i][j] != 0){
+                    grid[i][j] = 0;
                 }
             }
         }
@@ -146,7 +143,7 @@ public class GeracaoProcedural {
 
     private void fixUnconectedRooms(){
         for(Room room : rooms){
-            if(!room.isConected(grade)){
+            if(!room.isConected(grid)){
                 for(Room other : rooms){
                     if(room == other)continue;
 
@@ -185,7 +182,7 @@ public class GeracaoProcedural {
             if (end - start >= 0) {
                 // Remove parede vertical
                 for (int k = start + 1; k < end; k++) {
-                    grade[room.getEndX() == other.getStartX() ? room.getEndX() : room.getStartX()][k] = 0;
+                    grid[room.getEndX() == other.getStartX() ? room.getEndX() : room.getStartX()][k] = 0;
                 }
             }
         }
@@ -198,7 +195,7 @@ public class GeracaoProcedural {
             if (end - start >= 0) {
                 // Remove parede horizontal
                 for (int k = start + 1; k < end; k++) {
-                    grade[k][room.getEndY() == other.getStartY() ? room.getEndY() : room.getStartY()] = 0;
+                    grid[k][room.getEndY() == other.getStartY() ? room.getEndY() : room.getStartY()] = 0;
                 }
             }
         }
@@ -231,7 +228,7 @@ public class GeracaoProcedural {
 
             if (end - start > 2) {
                 mid = start + (end - start) / 2;
-                grade[room.getEndX() == other.getStartX() ? room.getEndX() : room.getStartX()][mid] = 2;
+                grid[room.getEndX() == other.getStartX() ? room.getEndX() : room.getStartX()][mid] = 2;
                 return true;
             }
         }
@@ -243,15 +240,15 @@ public class GeracaoProcedural {
 
             if (end - start > 2) {
                 mid = start + (end - start) / 2;
-                grade[mid][room.getEndY() == other.getStartY() ? room.getEndY() : room.getStartY()] = 2;
+                grid[mid][room.getEndY() == other.getStartY() ? room.getEndY() : room.getStartY()] = 2;
                 return true;
             }
         }
         return false;
     }
 
-    public int[][] getGrade(){
-        return grade;
+    public int[][] getGrid(){
+        return grid;
     }
 
     public int getSeed(){
@@ -259,9 +256,9 @@ public class GeracaoProcedural {
     }
 
     public void printGrade() {
-        for (int i = 0; i < grade.length; i++) {
-            for (int j = 0; j < grade[i].length; j++) {
-                System.out.print(grade[i][j] + " ");
+        for (int i = 0; i < grid.length; i++) {
+            for (int j = 0; j < grid[i].length; j++) {
+                System.out.print(grid[i][j] + " ");
             }
             System.out.println();
         }

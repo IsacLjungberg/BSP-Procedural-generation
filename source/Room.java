@@ -1,4 +1,3 @@
-import com.mygdx.utils.Consts;
 
 public class Room {
 
