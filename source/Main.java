@@ -1,4 +1,5 @@
 import java.awt.*;
+import java.util.ArrayDeque;
 import java.util.Random;
 import java.util.Vector;
 
@@ -6,25 +7,32 @@ import javax.swing.*;
 
 public class Main {
 
-    static final int ROWS = 20;
-    static final int COLS = 20;
-    static final int TILE = 40;
+    static final int ROWS = 60;
+    static final int COLS = 100;
+    static final int TILE = 15;
 
     static int[][] map = new int[ROWS][COLS];
 
     static JPanel panel;
 
     //simulation logic
-    static int[] robotPos = {2,2};
-    static int nSteps = 500;
+    static int[] robotPos = {10,10};
+    static int nSteps = 5000;
 
     static int[][] discoveryMap = new int[ROWS][COLS];
+
+    // 0 = dumb, 1 = smart
+    static int robotMode = 0;
+
+    // This line is only for the smart robot
+    // false for 
+    static boolean[][] allNeighborsDiscoveredMap = new boolean[ROWS][COLS];
 
     static Vector<double[]> yellowDots = new Vector<double[]>();
     static Vector<double[]> redDots = new Vector<double[]>();
     static Vector<double[]> blueDots = new Vector<double[]>();
 
-    static boolean debug = false;
+    static boolean debug = true;
     static int[] debugPoint = {13, 7};
 
     static Random rand;
@@ -66,11 +74,15 @@ public class Main {
 
                 if(discoveryMap[row][col] > 0){
                     if (map[row][col] == 1) {
-                        g.setColor(Color.BLACK);
-                    } else if (map[row][col] == 2) {
-                        g.setColor(Color.ORANGE);
+                            g.setColor(Color.BLACK);
+                    } else if(allNeighborsDiscoveredMap[row][col]){
+                        if (map[row][col] == 2) {
+                            g.setColor(Color.ORANGE);
+                        } else {
+                            g.setColor(Color.WHITE);
+                        }
                     } else {
-                        g.setColor(Color.WHITE);
+                        g.setColor(Color.GREEN);
                     }
                 } else {
                     g.setColor(Color.darkGray);
@@ -109,6 +121,8 @@ public class Main {
 
     static void startSimDraw() {
         final int[] step = {0};
+
+        initialLogicUpdate();
         
         Timer timer = new Timer(100, e -> {
             logicUpdate();
@@ -130,14 +144,32 @@ public class Main {
         }
     }
 
-    static void logicUpdate(){
-        updateRobotMove();
+    // The robot sees after it takes a step, but it gets to see its environment as it spawns as
+    //well
+    static void initialLogicUpdate(){
+        if(robotMode == 0){
+            updateRobotVisionBasic();
+        } else {
+            updateRobotVisionSmart();
+        }
+    }
 
-        updateRobotVision();
+    static void logicUpdate(){
+        if(robotMode == 0){
+            updateRobotMoveBasic();
+
+            updateRobotVisionBasic();
+        } else {
+            updateRobotMoveSmart();
+
+            updateRobotVisionSmart();
+        }
     }
 
     static int[] previousMove = {0, 0};
-    static void updateRobotMove(){
+
+    // Just picks a random move direction, while not moving into walls and not moving backwards unless it has to
+    static void updateRobotMoveBasic(){
         int[] newLoc = {0,0};
 
         while(true){
@@ -216,7 +248,8 @@ public class Main {
         robotPos = newLoc.clone();
     }
 
-    static void updateRobotVision(){
+    // Just discovers all cells in line of sight
+    static void updateRobotVisionBasic(){
         double stepSize = 0.1;
 
         yellowDots.clear();
@@ -250,7 +283,7 @@ public class Main {
                     }
 
                     int[] hitPos = {(int) Math.floor(pos[0]), (int) Math.floor(pos[1])};
-                    if(map[hitPos[1]][hitPos[0]] != 0){
+                    if(map[hitPos[1]][hitPos[0]] == 1){
                         discoveryMap[hitPos[1]][hitPos[0]] = 1;
                         reachable = false;
                         if(debug) redDots.add(pos.clone());
@@ -267,6 +300,195 @@ public class Main {
                 }
             }
         }
+    }
+
+    static int[][][] pathfindMap = new int[ROWS][COLS][2];
+
+    static ArrayDeque<int[]> smartMovePath = new ArrayDeque<int[]>();
+
+    // Just picks a random move direction, while not moving into walls and not moving backwards unless it has to
+    static void updateRobotMoveSmart(){
+        
+        // Pathfinding logic. If there is no path, OR if the current path leads to a destination we
+        //no longer want to go to, find a new path
+        if(smartMovePath.size() == 0 || allNeighborsDiscoveredMap[smartMovePath.getLast()[1]][smartMovePath.getLast()[0]]){
+
+            System.out.println("PATHFINDING from (" + robotPos[0] + "," + robotPos[1] + ")");
+
+            // Clear previous pathfinding map
+            for(int y = 0; y < ROWS; y++){
+                for(int x = 0; x < COLS; x++){
+                    pathfindMap[y][x][0] = -1;
+                    pathfindMap[y][x][1] = -1;
+                }
+            }
+
+            ArrayDeque<int[]> searchQueue = new ArrayDeque<int[]>();
+
+            searchQueue.add(robotPos.clone());
+
+            int[] destination = {-1, -1};
+            while(destination[0] == -1){
+                int[] loc = searchQueue.poll();
+                //System.out.println("Test 1 (" + loc[0] + "," + loc[1] + ")");
+
+                //loop over all neighboring squares
+                for(int iy = (loc[1]-1); iy <= (loc[1]+1) && destination[0] == -1; iy++){
+                    for(int ix = (loc[0]-1); ix <= (loc[0]+1) && destination[0] == -1; ix++){
+                        if(ix == loc[0] && iy == loc[1]) continue;
+
+                        if(iy < 0 || discoveryMap.length <= iy) continue;
+
+                        if(ix < 0 || discoveryMap[iy].length <= ix) continue;
+
+                        // The square is a wall or is undiscovered, so we shouldn't be pathfinding over or
+                        //through it
+                        if(discoveryMap[iy][ix] == 0 || map[iy][ix] == 1) continue;
+
+                        if(pathfindMap[iy][ix][0] == -1 && pathfindMap[iy][ix][1] == -1){
+                            // No path known to this square, meaning it hasn't been searched, so we add self
+                            //as previous part of the path, and add it to the queue to be searched
+
+                            pathfindMap[iy][ix] = loc.clone();
+
+                            if(!allNeighborsDiscoveredMap[iy][ix]){
+                                destination[0] = ix;
+                                destination[1] = iy;
+
+                                System.out.println("DESTINATION FOUND");
+
+                                break;
+                            }
+
+                            //System.out.println("ADD (" + ix + "," + iy + ")");
+
+                            int[] neighboringSquare = {ix, iy};
+
+                            searchQueue.add(neighboringSquare);
+                        }
+                    }
+                }
+            }
+
+            // We now have a destination and a path to get there, which we just need
+            //to follow
+
+            System.out.println("Building path to: (" + destination[0] + "," + destination[1] + ")");
+
+            int[] loc = destination.clone();
+
+            smartMovePath.clear();
+
+            while(true){
+                smartMovePath.push(loc.clone());
+
+                //System.out.println("Adding step: (" + loc[0] + "," + loc[1] + ") points to: ");
+
+                loc = pathfindMap[loc[1]][loc[0]];
+
+                //System.out.println("(" + loc[0] + "," + loc[1] + ")");
+
+                // We've traced the path all the way to the robot's position, and have the full movement queue in place
+                if(loc[0] == robotPos[0] && loc[1] == robotPos[1]){
+                    break;
+                }
+            }
+        }
+
+
+        // Once we have a path, we only need to follow it
+        int[] previousLoc = robotPos;
+
+        System.out.println("Dest? (" + smartMovePath.getLast()[0] + "," + smartMovePath.getLast()[1] + ")");
+
+        robotPos = smartMovePath.pop();
+
+        System.out.println("Stepping from: (" + previousLoc[0] + "," + previousLoc[1] + ") to (" + robotPos[0] + "," + robotPos[1] + ")");
+    }
+
+    // Discovers cells in line of sight, but also checks for non-wall cells in line of sight if they are adjacent to a square
+    //not in line of sight.
+    static void updateRobotVisionSmart(){
+        double stepSize = 0.1;
+
+        yellowDots.clear();
+        redDots.clear();
+        blueDots.clear();
+
+        for (int y = 0; y < ROWS; y++) {
+            for (int x = 0; x < COLS; x++) {
+                boolean reachable = true;
+
+                double[] vector = {x - robotPos[0], y - robotPos[1]};
+
+                double magnitude = Math.sqrt(vector[0] * vector[0] + vector[1] * vector[1]);
+
+                double[] normVector = {vector[0] / magnitude, vector[1] / magnitude};
+
+                double dist = 0;
+                //We need to start from the center of the square, not the corner
+                double[] pos = {robotPos[0] + 0.5, robotPos[1] + 0.5};
+
+                double[] stepVector = {normVector[0] * stepSize, normVector[1] * stepSize};
+
+                while(dist < magnitude){
+                    dist += stepSize;
+
+                    pos[0] = pos[0] + stepVector[0];
+                    pos[1] = pos[1] + stepVector[1];
+      
+                    if(debug && x == debugPoint[0] && y == debugPoint[1]){
+                        yellowDots.add(pos.clone());
+                    }
+
+                    int[] hitPos = {(int) Math.floor(pos[0]), (int) Math.floor(pos[1])};
+                    if(map[hitPos[1]][hitPos[0]] == 1){
+                        discoveryMap[hitPos[1]][hitPos[0]] = 1;
+                        reachable = false;
+                        if(debug) redDots.add(pos.clone());
+                        break;
+                    } else if(hitPos[0] == x && hitPos[1] == y){
+                        reachable = true;
+                        if(debug) blueDots.add(pos.clone());
+                        break;
+                    }
+                }
+
+                // Only updates for not already discovered areas, and also checks if they border undiscovered areas,
+                //but only for non-wall tiles
+                if(reachable){
+                    discoveryMap[y][x] = 1;
+
+                    // With discovery set, we then check if we need to update the neighborsUndiscovered map
+                    if(map[y][x] != 1 && !allNeighborsDiscoveredMap[y][x]){
+                        allNeighborsDiscovered(x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    // Checks if a given tile neighbors an undiscovered tile, and updates the neighborsUndiscovered
+    //map accordingly
+    static boolean allNeighborsDiscovered(int x, int y){
+        //Loops over all neighboring cells to check if they are undiscovered
+        for(int iy = (y-1); iy <= (y+1); iy++){
+            for(int ix = (x-1); ix <= (x+1); ix++){
+                if(iy == y && ix == x) continue;
+
+                if(iy < 0 || discoveryMap.length <= iy) continue;
+
+                if(ix < 0 || discoveryMap[iy].length <= ix) continue;
+
+                if(discoveryMap[iy][ix] == 0){
+                    allNeighborsDiscoveredMap[y][x] = false;
+                    return true;
+                }
+            }
+        }
+
+        allNeighborsDiscoveredMap[y][x] = true;
+        return false;
     }
 
     static void generateMap(int seed){
