@@ -22,7 +22,7 @@ public class Main {
     static int[][] discoveryMap = new int[ROWS][COLS];
 
     // 0 = dumb, 1 = smart
-    static int robotMode = 0;
+    static int robotMode = 1;
 
     // This line is only for the smart robot
     // false for 
@@ -124,7 +124,7 @@ public class Main {
 
         initialLogicUpdate();
         
-        Timer timer = new Timer(100, e -> {
+        Timer timer = new Timer(10, e -> {
             logicUpdate();
             panel.repaint();
             step[0]++;
@@ -166,86 +166,53 @@ public class Main {
         }
     }
 
-    static int[] previousMove = {0, 0};
+    static boolean[][] visitedMap = new boolean[ROWS][COLS];
 
-    // Just picks a random move direction, while not moving into walls and not moving backwards unless it has to
+    // Just picks a random move direction, but prefers locations it hasn't visited already
     static void updateRobotMoveBasic(){
-        int[] newLoc = {0,0};
+        //loops over possible moves and sorts them into desirable (unexplored tiles), possible (explored tiles) and impossible (walls)
 
-        while(true){
-            int[] moveVec = {0,0};
+        int[][] moves = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
-            int moveInt = rand.nextInt(0, 8);
+        Vector<Integer> desirableMoves = new Vector<Integer>();
+        Vector<Integer> undesirableMoves = new Vector<Integer>();
 
-            boolean[] moveFailed = new boolean[8];
+        for(int i = 0; i < 4; i++){
+            int[] dest = robotPos.clone();
 
-            if(moveFailed[moveInt]){
-                boolean validMoveRemains = false;
+            dest[0] += moves[i][0];
+            dest[1] += moves[i][1];
 
-                for(int i = 0; i < moveFailed.length; i++){
-                    if(!moveFailed[i]){
-                        validMoveRemains = true;
-                        break;
-                    }
-                }
+            // Point outside map
+            if(dest[1] < 0 || ROWS <= dest[1]) continue;
+            if(dest[0] < 0 || COLS <= dest[0]) continue;
 
-                if(validMoveRemains){
-                    continue;
-                } else {
-                    moveVec = previousMove.clone();
-                    // Should only happen if the robot starts in a location where it can't move at all
-                    if(moveVec[0] == 0 && moveVec[1] == 0){
-                        System.out.println("ROBOT STUCK! -----------------------------");
-                    }
-                }
+            // Wall
+            if(map[dest[1]][dest[0]] == 1) continue;
+
+            if(!visitedMap[dest[1]][dest[0]]){
+                desirableMoves.add(i);
             } else {
-                switch (moveInt) {
-                    case 0:
-                        moveVec[0] = 0; moveVec[1] = -1;
-                        break;
-                    case 1:
-                        moveVec[0] = 1; moveVec[1] = -1;
-                        break;
-                    case 2:
-                        moveVec[0] = 1; moveVec[1] = 0;
-                        break;
-                    case 3:
-                        moveVec[0] = 1; moveVec[1] = 1;
-                        break;
-                    case 4:
-                        moveVec[0] = 0; moveVec[1] = 1;
-                        break;
-                    case 5:
-                        moveVec[0] = -1; moveVec[1] = 1;
-                        break;
-                    case 6:
-                        moveVec[0] = -1; moveVec[1] = 0;
-                        break;
-                    case 7:
-                        moveVec[0] = -1; moveVec[1] = -1;
-                        break;
-                    default:
-                        break;
-                }
-
-                if(moveVec[0] == previousMove[0] && moveVec[1] == previousMove[1]){
-                    continue;
-                }
-
-                newLoc[0] = robotPos[0] + moveVec[0];
-                newLoc[1] = robotPos[1] + moveVec[1];
+                undesirableMoves.add(i);
             }
-
-            if(map[newLoc[1]][newLoc[0]] == 1){
-                moveFailed[moveInt] = true;
-                continue;
-            }
-
-            break;
         }
 
-        previousMove = robotPos.clone();
-        robotPos = newLoc.clone();
+        int moveToMake;
+
+        System.out.println("Desirable moves: " + desirableMoves.size());
+        System.out.println("Undesirable moves: " + undesirableMoves.size());
+
+        if(desirableMoves.size() != 0){
+            int randInt = rand.nextInt(0, desirableMoves.size());
+            moveToMake = desirableMoves.get(randInt);
+        } else {
+            int randInt = rand.nextInt(0, undesirableMoves.size());
+            moveToMake = undesirableMoves.get(randInt);
+        }
+
+        robotPos[0] += moves[moveToMake][0];
+        robotPos[1] += moves[moveToMake][1];
+        visitedMap[robotPos[1]][robotPos[0]] = true;
     }
 
     // Just discovers all cells in line of sight
@@ -330,43 +297,52 @@ public class Main {
             int[] destination = {-1, -1};
             while(destination[0] == -1){
                 int[] loc = searchQueue.poll();
-                //System.out.println("Test 1 (" + loc[0] + "," + loc[1] + ")");
+                System.out.println("Test 1 (" + loc[0] + "," + loc[1] + ")");
 
                 //loop over all neighboring squares
-                for(int iy = (loc[1]-1); iy <= (loc[1]+1) && destination[0] == -1; iy++){
-                    for(int ix = (loc[0]-1); ix <= (loc[0]+1) && destination[0] == -1; ix++){
-                        if(ix == loc[0] && iy == loc[1]) continue;
 
-                        if(iy < 0 || discoveryMap.length <= iy) continue;
+                int[][] moves = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
-                        if(ix < 0 || discoveryMap[iy].length <= ix) continue;
+                for(int i = 0; i < moves.length; i++){
+                    int ix = loc[0] + moves[i][0];
+                    int iy = loc[1] + moves[i][1];
 
-                        // The square is a wall or is undiscovered, so we shouldn't be pathfinding over or
-                        //through it
-                        if(discoveryMap[iy][ix] == 0 || map[iy][ix] == 1) continue;
+                    if(iy < 0 || discoveryMap.length <= iy) continue;
 
-                        if(pathfindMap[iy][ix][0] == -1 && pathfindMap[iy][ix][1] == -1){
-                            // No path known to this square, meaning it hasn't been searched, so we add self
-                            //as previous part of the path, and add it to the queue to be searched
+                    if(ix < 0 || discoveryMap[iy].length <= ix) continue;
 
-                            pathfindMap[iy][ix] = loc.clone();
+                    // The square is a wall or is undiscovered, so we shouldn't be pathfinding over or
+                    //through it
+                    if(discoveryMap[iy][ix] == 0 || map[iy][ix] == 1) continue;
 
-                            if(!allNeighborsDiscoveredMap[iy][ix]){
-                                destination[0] = ix;
-                                destination[1] = iy;
+                    System.out.println("Test 3: " + robotPos[0] + "," + robotPos[1]);
+                    System.out.println("Test 4: " + moves[i][0] + "," + moves[i][1]);
+                    System.out.println("Test 5: " + ix + "," + iy);
 
-                                System.out.println("DESTINATION FOUND");
+                    if(pathfindMap[iy][ix][0] == -1 && pathfindMap[iy][ix][1] == -1){
+                        // No path known to this square, meaning it hasn't been searched, so we add self
+                        //as previous part of the path, and add it to the queue to be searched
 
-                                break;
-                            }
+                        System.out.println("Test 4");
 
-                            //System.out.println("ADD (" + ix + "," + iy + ")");
+                        pathfindMap[iy][ix] = loc.clone();
 
-                            int[] neighboringSquare = {ix, iy};
+                        if(!allNeighborsDiscoveredMap[iy][ix]){
+                            destination[0] = ix;
+                            destination[1] = iy;
 
-                            searchQueue.add(neighboringSquare);
+                            System.out.println("DESTINATION FOUND");
+
+                            break;
                         }
+
+                        System.out.println("ADD (" + ix + "," + iy + ")");
+
+                        int[] neighboringSquare = {ix, iy};
+
+                        searchQueue.add(neighboringSquare);
                     }
+                
                 }
             }
 
@@ -472,18 +448,20 @@ public class Main {
     //map accordingly
     static boolean allNeighborsDiscovered(int x, int y){
         //Loops over all neighboring cells to check if they are undiscovered
-        for(int iy = (y-1); iy <= (y+1); iy++){
-            for(int ix = (x-1); ix <= (x+1); ix++){
-                if(iy == y && ix == x) continue;
 
-                if(iy < 0 || discoveryMap.length <= iy) continue;
+        int[][] stepsToNeighbors = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
-                if(ix < 0 || discoveryMap[iy].length <= ix) continue;
+        for(int i = 0; i < stepsToNeighbors.length; i++){
+            int ix = x + stepsToNeighbors[i][0];
+            int iy = y + stepsToNeighbors[i][1];
 
-                if(discoveryMap[iy][ix] == 0){
-                    allNeighborsDiscoveredMap[y][x] = false;
-                    return true;
-                }
+            if(iy < 0 || discoveryMap.length <= iy) continue;
+
+            if(ix < 0 || discoveryMap[iy].length <= ix) continue;
+
+            if(discoveryMap[iy][ix] == 0){
+                allNeighborsDiscoveredMap[y][x] = false;
+                return true;
             }
         }
 
