@@ -7,22 +7,24 @@ import javax.swing.*;
 
 public class Main {
 
-    static final int ROWS = 60;
-    static final int COLS = 100;
-    static final int TILE = 15;
+    static final int ROWS = 50;
+    static final int COLS = 50;
+    static final int TILE = 20;
 
     static int[][] map = new int[ROWS][COLS];
 
     static JPanel panel;
 
     //simulation logic
-    static int[] robotPos = {10,10};
+    static int[] robotPos = {1, 1};
     static int nSteps = 5000;
 
     static int[][] discoveryMap = new int[ROWS][COLS];
 
     // 0 = dumb, 1 = smart
     static int robotMode = 1;
+
+    static int mapMode = 2;
 
     // This line is only for the smart robot
     // false for 
@@ -32,7 +34,7 @@ public class Main {
     static Vector<double[]> redDots = new Vector<double[]>();
     static Vector<double[]> blueDots = new Vector<double[]>();
 
-    static boolean debug = true;
+    static boolean debug = false;
     static int[] debugPoint = {13, 7};
 
     static Random rand;
@@ -85,7 +87,7 @@ public class Main {
                         g.setColor(Color.GREEN);
                     }
                 } else {
-                    g.setColor(Color.darkGray);
+                   g.setColor(Color.darkGray);
                 }
 
                 g.fillRect(x, y, TILE, TILE);
@@ -124,7 +126,7 @@ public class Main {
 
         initialLogicUpdate();
         
-        Timer timer = new Timer(10, e -> {
+        Timer timer = new Timer(100, e -> {
             logicUpdate();
             panel.repaint();
             step[0]++;
@@ -199,8 +201,8 @@ public class Main {
 
         int moveToMake;
 
-        System.out.println("Desirable moves: " + desirableMoves.size());
-        System.out.println("Undesirable moves: " + undesirableMoves.size());
+        //System.out.println("Desirable moves: " + desirableMoves.size());
+        //System.out.println("Undesirable moves: " + undesirableMoves.size());
 
         if(desirableMoves.size() != 0){
             int randInt = rand.nextInt(0, desirableMoves.size());
@@ -297,8 +299,6 @@ public class Main {
             int[] destination = {-1, -1};
             while(destination[0] == -1){
                 int[] loc = searchQueue.poll();
-                System.out.println("Test 1 (" + loc[0] + "," + loc[1] + ")");
-
                 //loop over all neighboring squares
 
                 int[][] moves = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
@@ -315,15 +315,9 @@ public class Main {
                     //through it
                     if(discoveryMap[iy][ix] == 0 || map[iy][ix] == 1) continue;
 
-                    System.out.println("Test 3: " + robotPos[0] + "," + robotPos[1]);
-                    System.out.println("Test 4: " + moves[i][0] + "," + moves[i][1]);
-                    System.out.println("Test 5: " + ix + "," + iy);
-
                     if(pathfindMap[iy][ix][0] == -1 && pathfindMap[iy][ix][1] == -1){
                         // No path known to this square, meaning it hasn't been searched, so we add self
                         //as previous part of the path, and add it to the queue to be searched
-
-                        System.out.println("Test 4");
 
                         pathfindMap[iy][ix] = loc.clone();
 
@@ -336,7 +330,7 @@ public class Main {
                             break;
                         }
 
-                        System.out.println("ADD (" + ix + "," + iy + ")");
+                        //System.out.println("ADD (" + ix + "," + iy + ")");
 
                         int[] neighboringSquare = {ix, iy};
 
@@ -470,14 +464,24 @@ public class Main {
     }
 
     static void generateMap(int seed){
-        map = new GeracaoProcedural(ROWS, COLS, seed).generate();
-
-        while (!new RoomConnectivityValidator(map).isAllRoomsConnected()) {
-            System.out.println("Seed " + seed + " has unreachable areas, trying the next one");
-            seed++;
+        if(mapMode == 0){
             map = new GeracaoProcedural(ROWS, COLS, seed).generate();
+
+            while (!new RoomConnectivityValidator(map).isAllRoomsConnected()) {
+                System.out.println("Seed " + seed + " has unreachable areas, trying the next one");
+                seed++;
+                map = new GeracaoProcedural(ROWS, COLS, seed).generate();
+            }
+
+            System.out.println("Using seed " + seed);
         }
 
-        System.out.println("Using seed " + seed);
+        if(mapMode == 1){
+            map = IsacDungeonProcedure.generateMap(ROWS, COLS, seed, 0);
+        }
+
+        if(mapMode == 2){
+            map = IsacDungeonProcedure.generateMap(ROWS, COLS, seed, 1);
+        }
     }
 }
