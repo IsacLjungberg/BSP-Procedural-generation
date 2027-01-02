@@ -1,4 +1,5 @@
 import java.awt.*;
+import java.text.DecimalFormat;
 import java.util.ArrayDeque;
 import java.util.Random;
 import java.util.Vector;
@@ -7,24 +8,26 @@ import javax.swing.*;
 
 public class Main {
 
-    static final int ROWS = 50;
-    static final int COLS = 50;
-    static final int TILE = 20;
+    static final int ROWS = 20;
+    static final int COLS = 40;
+    static final int TILE = 30;
 
     static int[][] map = new int[ROWS][COLS];
 
     static JPanel panel;
 
     //simulation logic
-    static int[] robotPos = {1, 1};
+    static int[] robotPos = {-1, -1};
     static int nSteps = 5000;
+
+    static boolean gameOver;
 
     static int[][] discoveryMap = new int[ROWS][COLS];
 
     // 0 = dumb, 1 = smart
     static int robotMode = 1;
 
-    static int mapMode = 2;
+    static int mapMode = 0;
 
     // This line is only for the smart robot
     // false for 
@@ -34,17 +37,57 @@ public class Main {
     static Vector<double[]> redDots = new Vector<double[]>();
     static Vector<double[]> blueDots = new Vector<double[]>();
 
-    static boolean debug = false;
+    static boolean debug = true;
     static int[] debugPoint = {13, 7};
 
     static Random rand;
 
     static int seed = 67;
 
+    static boolean rewardActive = true;
+    static int[] rewardLocation = {15, 3};
+
+    // Stores if a square is visible each update, and clears after each update
+    static boolean[][] squareCurrentlyVisible = new boolean[ROWS][COLS];
+
+    // Stores how "visible" and thus "visited" a square has been over a run
+    static double[][] visitationMap = new double[ROWS][COLS];
+
+    static final DecimalFormat df = new DecimalFormat("0.00");
+
     public static void main(String[] args) {
         generateMap(seed);
 
         rand = new Random(seed);
+
+        // If the starting position is set to -1, -1, we set it somewhere randomly not inside a wall
+        if(robotPos[0] == -1 && robotPos[1] == -1){
+            while(true){
+                int x = rand.nextInt(0, COLS);
+                int y = rand.nextInt(0, ROWS);
+
+                if(map[y][x] != 1){
+                    robotPos[0] = x;
+                    robotPos[1] = y;
+                    break;
+                }
+            }
+        }
+
+        if(rewardActive){
+            if(rewardLocation[0] == -1 && rewardLocation[1] == -1 ){
+                while(true){
+                    int x = rand.nextInt(0, COLS);
+                    int y = rand.nextInt(0, ROWS);
+
+                    if(map[y][x] != 1 && map[y][x] != 2){
+                        rewardLocation[0] = x;
+                        rewardLocation[1] = y;
+                        break;
+                    }
+                }
+            }
+        }
 
         SwingUtilities.invokeLater(Main::openWindow);
     }
@@ -74,7 +117,7 @@ public class Main {
                 int x = col * TILE;
                 int y = row * TILE;
 
-                if(discoveryMap[row][col] > 0){
+                //if(discoveryMap[row][col] > 0){
                     if (map[row][col] == 1) {
                             g.setColor(Color.BLACK);
                     } else if(allNeighborsDiscoveredMap[row][col]){
@@ -86,9 +129,10 @@ public class Main {
                     } else {
                         g.setColor(Color.GREEN);
                     }
-                } else {
-                   g.setColor(Color.darkGray);
-                }
+
+                //} else {
+                //   g.setColor(Color.darkGray);
+                //}
 
                 g.fillRect(x, y, TILE, TILE);
 
@@ -99,6 +143,11 @@ public class Main {
 
         g.setColor(Color.RED);
         g.fillRect(robotPos[0] * TILE, robotPos[1] * TILE, TILE, TILE);
+
+        if(rewardActive){
+            g.setColor(Color.pink);
+            g.fillRect(rewardLocation[0] * TILE, rewardLocation[1] * TILE, TILE, TILE);
+        }
 
         if(debug){
             g.setColor(Color.pink);
@@ -119,6 +168,52 @@ public class Main {
                 g.fillRect((int) Math.floor(blueDots.get(i)[0] * TILE) - 1, (int) Math.floor(blueDots.get(i)[1] * TILE) - 1, 3, 3);
             }
         }
+
+        // On game over we switch to drawing the visitation map
+        if(gameOver){
+            int cRangeStart = 0;
+
+            int cRangeEnd = 255;
+
+            int cRangeDif = cRangeEnd - cRangeStart;
+
+            double valRangeStart = 0;
+
+            double valRangeEnd = 0.75;
+
+            double valRangeDif = valRangeEnd -  valRangeStart;
+
+            for (int row = 0; row < ROWS; row++) {
+                for (int col = 0; col < COLS; col++) {
+                    int x = col * TILE;
+                    int y = row * TILE;
+
+                    double valRangePlace = (visitationMap[row][col] - valRangeStart) / valRangeDif;
+
+                    valRangePlace *= cRangeDif;
+                    valRangePlace += cRangeStart;
+
+                    System.out.println("VALPLACE: " + valRangePlace);
+
+                    int cRangePlace = (int) Math.floor(valRangePlace);
+
+                    Color c = new Color(cRangePlace);
+
+                    g.setColor(c);
+                    g.fillRect(x, y, TILE, TILE);
+
+                    /* 
+                    g.setColor(Color.white);
+                    g.drawRect(x, y, TILE, TILE);
+                    */
+                   
+                    if(debug){
+                        g.setColor(Color.RED);
+                        g.drawString(String.valueOf(df.format(visitationMap[row][col])), x, y);
+                    }
+                }
+            }
+        }
     }
 
     static void startSimDraw() {
@@ -128,12 +223,18 @@ public class Main {
         
         Timer timer = new Timer(100, e -> {
             logicUpdate();
-            panel.repaint();
+
             step[0]++;
 
             if(step[0] >= nSteps){
+                gameOver = true;
+            }
+
+            if(gameOver){
                 ((Timer)e.getSource()).stop();
             }
+
+            panel.repaint();
         });
 
         timer.setRepeats(true);
@@ -166,6 +267,36 @@ public class Main {
 
             updateRobotVisionSmart();
         }
+
+        // Update visitation map
+
+        int totalNumberVisible = 0;
+
+        for(int y = 0; y < visitationMap.length; y++){
+            for(int x = 0; x < visitationMap.length; x++){
+                if(squareCurrentlyVisible[y][x]){
+                    totalNumberVisible += 1;
+                }
+            }
+        }
+
+        for(int y = 0; y < visitationMap.length; y++){
+            for(int x = 0; x < visitationMap.length; x++){
+                if(squareCurrentlyVisible[y][x]){
+                    visitationMap[y][x] += 1.0 / totalNumberVisible;
+                }
+
+                squareCurrentlyVisible[y][x] = false;
+            }
+        }
+
+        // Check for victory
+        if(rewardActive){
+            if(robotPos[0] == rewardLocation[0] && robotPos[1] == rewardLocation[1]){
+                System.out.println("GOT THE REWARD");
+                gameOver = true;
+            }
+        }
     }
 
     static boolean[][] visitedMap = new boolean[ROWS][COLS];
@@ -196,6 +327,14 @@ public class Main {
                 desirableMoves.add(i);
             } else {
                 undesirableMoves.add(i);
+            }
+
+            if(rewardActive){
+                if(dest[0] == rewardLocation[0] && dest[1] == rewardLocation[1]){
+                    desirableMoves.clear();
+                    desirableMoves.add(i);
+                    break;
+                }
             }
         }
 
@@ -255,6 +394,9 @@ public class Main {
                     if(map[hitPos[1]][hitPos[0]] == 1){
                         discoveryMap[hitPos[1]][hitPos[0]] = 1;
                         reachable = false;
+
+                        squareCurrentlyVisible[hitPos[1]][hitPos[0]] = true;
+
                         if(debug) redDots.add(pos.clone());
                         break;
                     } else if(hitPos[0] == x && hitPos[1] == y){
@@ -266,6 +408,8 @@ public class Main {
 
                 if(reachable){
                     discoveryMap[y][x] = 1;
+
+                    squareCurrentlyVisible[y][x] = true;
                 }
             }
         }
@@ -274,6 +418,8 @@ public class Main {
     static int[][][] pathfindMap = new int[ROWS][COLS][2];
 
     static ArrayDeque<int[]> smartMovePath = new ArrayDeque<int[]>();
+
+    static boolean rewardDiscovered = false;
 
     // Just picks a random move direction, while not moving into walls and not moving backwards unless it has to
     static void updateRobotMoveSmart(){
@@ -321,13 +467,26 @@ public class Main {
 
                         pathfindMap[iy][ix] = loc.clone();
 
-                        if(!allNeighborsDiscoveredMap[iy][ix]){
-                            destination[0] = ix;
-                            destination[1] = iy;
+                        // If the reward is discovered it must be a visible square that can be found, meaning the smart
+                        //robot sees it and then pathfinds straight towards it rather than continue to explore
+                        if(!rewardDiscovered){
+                            if(!allNeighborsDiscoveredMap[iy][ix]){
+                                destination[0] = ix;
+                                destination[1] = iy;
 
-                            System.out.println("DESTINATION FOUND");
+                                System.out.println("DESTINATION FOUND");
 
-                            break;
+                                break;
+                            }
+                        } else {
+                            if(rewardLocation[0] == ix && rewardLocation[1] == iy){
+                                destination[0] = ix;
+                                destination[1] = iy;
+
+                                System.out.println("REWARD DESTINATION FOUND");
+
+                                break;
+                            }
                         }
 
                         //System.out.println("ADD (" + ix + "," + iy + ")");
@@ -414,12 +573,19 @@ public class Main {
                     int[] hitPos = {(int) Math.floor(pos[0]), (int) Math.floor(pos[1])};
                     if(map[hitPos[1]][hitPos[0]] == 1){
                         discoveryMap[hitPos[1]][hitPos[0]] = 1;
+                        
+                        squareCurrentlyVisible[hitPos[1]][hitPos[0]] = true;
+
                         reachable = false;
                         if(debug) redDots.add(pos.clone());
                         break;
                     } else if(hitPos[0] == x && hitPos[1] == y){
                         reachable = true;
                         if(debug) blueDots.add(pos.clone());
+
+                        if(rewardActive && x == rewardLocation[0] && y == rewardLocation[1]){
+                            rewardDiscovered = true;
+                        }
                         break;
                     }
                 }
@@ -428,6 +594,8 @@ public class Main {
                 //but only for non-wall tiles
                 if(reachable){
                     discoveryMap[y][x] = 1;
+
+                    squareCurrentlyVisible[y][x] = true;
 
                     // With discovery set, we then check if we need to update the neighborsUndiscovered map
                     if(map[y][x] != 1 && !allNeighborsDiscoveredMap[y][x]){
