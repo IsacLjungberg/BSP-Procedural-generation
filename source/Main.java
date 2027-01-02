@@ -8,9 +8,9 @@ import javax.swing.*;
 
 public class Main {
 
-    static final int ROWS = 20;
-    static final int COLS = 40;
-    static final int TILE = 30;
+    static final int ROWS = 40;
+    static final int COLS = 60;
+    static final int TILE = 20;
 
     static int[][] map = new int[ROWS][COLS];
 
@@ -18,7 +18,7 @@ public class Main {
 
     //simulation logic
     static int[] robotPos = {-1, -1};
-    static int nSteps = 5000;
+    static int nSteps = 500;
 
     static boolean gameOver;
 
@@ -27,7 +27,7 @@ public class Main {
     // 0 = dumb, 1 = smart
     static int robotMode = 1;
 
-    static int mapMode = 0;
+    static int mapMode = 1;
 
     // This line is only for the smart robot
     // false for 
@@ -206,8 +206,8 @@ public class Main {
                     g.setColor(Color.white);
                     g.drawRect(x, y, TILE, TILE);
                     */
-                   
-                    if(debug){
+
+                    if(debug && TILE >= 30){
                         g.setColor(Color.RED);
                         g.drawString(String.valueOf(df.format(visitationMap[row][col])), x, y);
                     }
@@ -273,7 +273,7 @@ public class Main {
         int totalNumberVisible = 0;
 
         for(int y = 0; y < visitationMap.length; y++){
-            for(int x = 0; x < visitationMap.length; x++){
+            for(int x = 0; x < visitationMap[0].length; x++){
                 if(squareCurrentlyVisible[y][x]){
                     totalNumberVisible += 1;
                 }
@@ -281,7 +281,7 @@ public class Main {
         }
 
         for(int y = 0; y < visitationMap.length; y++){
-            for(int x = 0; x < visitationMap.length; x++){
+            for(int x = 0; x < visitationMap[0].length; x++){
                 if(squareCurrentlyVisible[y][x]){
                     visitationMap[y][x] += 1.0 / totalNumberVisible;
                 }
